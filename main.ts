@@ -1,13 +1,5 @@
-// Two-phase Rubik's Cube solver for make.fun rubiks-cube-solver-01-run-20261206.
-// Reads /input/<id>/cube.txt (54 facelets, Kociemba order U R F D L B) and
-// writes /output/<id>/solution.txt holding a short half-turn-metric solution.
-// Deterministic: search budgets are node counts, never the wall clock.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-
-// ---------- facelet geometry: a 3D model of the cube ----------
-// Each facelet has a cubie position p and an outward normal n, both with
-// coordinates in {-1,0,1}. Faces are laid out as in Kociemba's net.
 const facelets = [];
 for (let f = 0; f < 6; f++) {
   for (let r = 0; r < 3; r++) {
@@ -25,19 +17,15 @@ for (let f = 0; f < 6; f++) {
 }
 const fIndex = new Map();
 facelets.forEach((fl, i) => fIndex.set(fl.p.join(',') + '|' + fl.n.join(','), i));
-
 function rotVec(v, axis, dir) {
   const x = v[0], y = v[1], z = v[2];
   if (axis === 0) return dir > 0 ? [x, -z, y] : [x, z, -y];
   if (axis === 1) return dir > 0 ? [z, y, -x] : [-z, y, x];
   return dir > 0 ? [-y, x, z] : [y, -x, z];
 }
-// A clockwise quarter turn of a face is -90 degrees about its normal.
 const FACE_AXIS = [1, 0, 2, 1, 0, 2];
 const FACE_LAYER = [1, 1, 1, -1, -1, -1];
 const FACE_DIR = [-1, -1, -1, 1, 1, 1];
-// Move id = face*3 + power (0 = CW, 1 = half, 2 = CCW).
-// perm[m][i] = facelet index sticker i moves to under move m.
 const perm = [];
 for (let face = 0; face < 6; face++) {
   for (let power = 0; power < 3; power++) {
@@ -60,13 +48,10 @@ function applyPerm(colors, dest) {
   for (let i = 0; i < 54; i++) out[dest[i]] = colors[i];
   return out;
 }
-
-// ---------- cubie representation ----------
 const CPOS = [[1,1,1],[-1,1,1],[-1,1,-1],[1,1,-1],[1,-1,1],[-1,-1,1],[-1,-1,-1],[1,-1,-1]];
 const EPOS = [[1,1,0],[0,1,1],[-1,1,0],[0,1,-1],[1,-1,0],[0,-1,1],[-1,-1,0],[0,-1,-1],[1,0,1],[-1,0,1],[-1,0,-1],[1,0,-1]];
 function cross(a, b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
 function dot(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
-// Corner facelets ordered clockwise seen from outside, U/D facelet first.
 const cornerFacelets = CPOS.map(p => {
   const idx = [];
   facelets.forEach((fl, i) => { if (fl.p[0] === p[0] && fl.p[1] === p[1] && fl.p[2] === p[2]) idx.push(i); });
@@ -75,7 +60,6 @@ const cornerFacelets = CPOS.map(p => {
   const prim = idx.findIndex(i => facelets[i].n[1] !== 0);
   return [idx[prim], idx[(prim + 1) % 3], idx[(prim + 2) % 3]];
 });
-// Edge facelets: primary (U/D for UD edges, F/B for slice edges) first.
 const edgeFacelets = EPOS.map(p => {
   const idx = [];
   facelets.forEach((fl, i) => { if (fl.p[0] === p[0] && fl.p[1] === p[1] && fl.p[2] === p[2]) idx.push(i); });
@@ -91,7 +75,6 @@ const cornerByColors = new Map();
 cornerHome.forEach((cols, c) => cornerByColors.set([...cols].sort((a, b) => a - b).join(','), c));
 const edgeByColors = new Map();
 edgeHome.forEach((cols, e) => edgeByColors.set([...cols].sort((a, b) => a - b).join(','), e));
-
 function faceletsToCubie(colors) {
   const cp = new Int32Array(8), co = new Int32Array(8), ep = new Int32Array(12), eo = new Int32Array(12);
   for (let i = 0; i < 8; i++) {
@@ -123,7 +106,6 @@ function cubieToFacelets(cub) {
   for (let f = 0; f < 6; f++) colors[f * 9 + 4] = f;
   return colors;
 }
-// Cubie moves, derived from the facelet permutations.
 const MCP = [], MCO = [], MEP = [], MEO = [];
 for (let m = 0; m < 18; m++) {
   const cub = faceletsToCubie(applyPerm(solvedColors, perm[m]));
@@ -140,8 +122,6 @@ function inverseCubie(cub) {
   for (let i = 0; i < 12; i++) { ep[cub.ep[i]] = i; eo[cub.ep[i]] = cub.eo[i]; }
   return { cp, co, ep, eo };
 }
-
-// ---------- coordinates ----------
 const FACT = [1, 1, 2, 6, 24, 120, 720, 5040, 40320];
 const BINOM = [];
 for (let n = 0; n < 13; n++) {
@@ -210,8 +190,6 @@ function decodeSlice(idx) {
   return ep;
 }
 const SLICE_GOAL = encodeSlice(Int32Array.from([0,1,2,3,4,5,6,7,8,9,10,11]));
-
-// ---------- move tables ----------
 const P2_MOVES = [0, 1, 2, 9, 10, 11, 4, 13, 7, 16]; // U U2 U' D D2 D' R2 L2 F2 B2
 const twistMove = new Int32Array(2187 * 18);
 const flipMove = new Int32Array(2048 * 18);
@@ -276,8 +254,6 @@ for (let s = 0; s < 24; s++) {
     sliceEdgeMove[s * 10 + pi] = encodePerm([ep2[8] - 8, ep2[9] - 8, ep2[10] - 8, ep2[11] - 8]);
   }
 }
-
-// ---------- pruning tables (breadth-first search) ----------
 function bfsPrune(nA, nB, moveA, moveB, stride, goalA, goalB) {
   const size = nA * nB;
   const table = new Int8Array(size).fill(-1);
@@ -302,10 +278,6 @@ const prunTS = bfsPrune(2187, 495, twistMove, sliceMove, 18, 0, SLICE_GOAL);
 const prunFS = bfsPrune(2048, 495, flipMove, sliceMove, 18, 0, SLICE_GOAL);
 const prunCS = bfsPrune(40320, 24, cornerMove, sliceEdgeMove, 10, 0, 0);
 const prunUS = bfsPrune(40320, 24, udEdgeMove, sliceEdgeMove, 10, 0, 0);
-
-// Meet-in-the-middle table for phase 2: exact distances and a move toward
-// solved for every phase-2 state within 7 moves of solved, in a custom
-// open-addressing hash table keyed by the combined phase-2 coordinates.
 const P2_INV = [2, 1, 0, 5, 4, 3, 6, 7, 8, 9];
 const MITM_SIZE = 1 << 23;
 const MITM_DEPTH = 7;
@@ -354,8 +326,6 @@ function mitmLookupC(cperm, uperm, sperm) {
     levelEnd = tail;
   }
 }
-// Phase-1 child lower bounds, precomputed so candidate generation needs
-// two lookups per move instead of five.
 const tsLbNext = new Int8Array(2187 * 495 * 18);
 for (let t = 0; t < 2187; t++) {
   for (let s = 0; s < 495; s++) {
@@ -370,9 +340,6 @@ for (let f = 0; f < 2048; f++) {
     for (let m = 0; m < 18; m++) fsLbNext[base + m] = prunFS[flipMove[f * 18 + m] * 495 + sliceMove[s * 18 + m]];
   }
 }
-
-// Meet-in-the-middle table for phase 1: exact distances and a move toward
-// the phase-1 goal for every coordinate triple within 6 moves of it.
 const MITM1_SIZE = 1 << 24;
 const MITM1_DEPTH = 6;
 const mitm1Key = new Float64Array(MITM1_SIZE).fill(-1);
@@ -421,13 +388,10 @@ function mitm1LookupC(twist, flip, slice) {
     levelEnd = tail;
   }
 }
-
-// ---------- two-phase search ----------
 const FACE_OF_MOVE = [];
 for (let m = 0; m < 18; m++) FACE_OF_MOVE.push(Math.floor(m / 3));
 const AXIS_OF_FACE = [0, 1, 2, 0, 1, 2];
 const P2_FACE = P2_MOVES.map(m => FACE_OF_MOVE[m]);
-
 let nodesLeft = 0;
 let aborted = false;
 let bestLen = 100;
@@ -448,9 +412,6 @@ const dfs2Cand = [];
 for (let g = 0; g < 32; g++) dfs2Cand.push({ m: new Int32Array(10), lb: new Int32Array(10), c: new Int32Array(10), u: new Int32Array(10), s: new Int32Array(10), ord: new Int32Array(10), slot: new Int32Array(10) });
 const AXIS_OF_MOVE = [];
 for (let m = 0; m < 18; m++) AXIS_OF_MOVE.push(AXIS_OF_FACE[FACE_OF_MOVE[m]]);
-
-// Phase-1 DFS tracks coordinates only; a leaf's phase-2 coordinates come
-// from replaying its moves on the variant's starting cubie.
 function replayLeafCoords(d1) {
   replayCp.set(cubCp0);
   replayEp.set(cubEp0);
@@ -463,7 +424,6 @@ function replayLeafCoords(d1) {
   }
   return [encodePerm(replayCp), encodePerm(replayEp.subarray(0, 8)), encodePerm([replayEp[8] - 8, replayEp[9] - 8, replayEp[10] - 8, replayEp[11] - 8])];
 }
-
 function simplify(moves) {
   const out = [];
   for (const m of moves) {
@@ -479,19 +439,12 @@ function phase2Lb(cperm, uperm, sperm) {
   const a = prunCS[cperm * 24 + sperm], b = prunUS[uperm * 24 + sperm];
   return a > b ? a : b;
 }
-// Exact phase-2 distance when the state is in the MITM table, else a
-// lower bound of at least MITM_DEPTH + 1. A pruning bound above the table
-// depth already proves the state is outside the table, so the hash
-// lookup is skipped then.
 function phase2ExactLb(cperm, uperm, sperm) {
   const lb = phase2Lb(cperm, uperm, sperm);
   if (lb > MITM_DEPTH) return lb;
   const slot = mitmLookupC(cperm, uperm, sperm);
   return slot >= 0 ? mitmDist[slot] : MITM_DEPTH + 1;
 }
-// Phase-2 branch and bound with exact (MITM) lower bounds: dives for an
-// improving solution first, tightens the bound on each one found, and
-// stops at a per-leaf node cap instead of proving optimality.
 let p2Bound = 0;
 let p2BestEff = 0;
 let p2BestFull = null;
@@ -581,8 +534,6 @@ function handleLeaf(d1) {
   searchLeafBB(d1, path1.slice(0, d1), cperm, uperm, sperm, 24, 1000000, true);
   if (bestMoves) foundFirst = true;
 }
-// Improvement passes collect a depth's phase-1 leaves, then search the
-// most promising (lowest phase-2 lower bound) first.
 let collectMode = false;
 let leafStore = null;
 let collectCount = 0;
@@ -605,11 +556,6 @@ function dfs1(twist, flip, slice, g, d1, prevFace, prevAxis, nodeLb) {
   if (aborted || (stopFirst && foundFirst)) return;
   if (collectMode && collectCount >= LEAF_STORE_CAP) return;
   if (--nodesLeft < 0) { aborted = true; return; }
-  // nodeLb is this node's exact phase-1 lower bound (MITM distance when
-  // within table depth, else the two-coordinate bound), computed by the
-  // parent so no lookup repeats here. Suffixes are still enumerated in
-  // full, since leaves with the same coordinates differ in phase-2
-  // coordinates.
   if (g + nodeLb > d1) return;
   if (g === d1) { if (nodeLb === 0) { if (collectMode) collectLeaf(d1); else handleLeaf(d1); } return; }
   if (nodeLb === 0) return;
@@ -673,10 +619,6 @@ function solveVariant(cub, budget, initBestLen, needQuick, targetLen, startD1) {
     stopFirst = false;
     foundFirst = false;
   }
-  // Per phase-1 depth: collect its leaves, then search the lowest
-  // phase-2 lower bounds first, so improvements land before the budget
-  // is spent enumerating deeper trees. A resumed run continues at the
-  // depth where the previous run's budget ran out.
   for (let d1 = Math.max(lb1, startD1 || 0); d1 <= 12 && d1 < bestLen && !aborted; d1++) {
     solveNextD1 = d1;
     leafStore = { pack: [], c: [], u: [], s: [], lb: [], d1: [] };
@@ -707,7 +649,6 @@ function solveVariant(cub, budget, initBestLen, needQuick, targetLen, startD1) {
   if (!aborted) solveNextD1 = 13;
   return bestMoves;
 }
-// Whole-cube rotations give the solver three phase-2 axes to work with.
 function rotationDest(axis, dir, times) {
   const dest = new Int32Array(54);
   for (let i = 0; i < 54; i++) {
@@ -734,7 +675,7 @@ function verifySolution(colors, moves) {
   for (let i = 0; i < 54; i++) if (cur[i] !== solvedColors[i]) return false;
   return true;
 }
-const BUDGET_PER_CUBE = 3200000;
+const BUDGET_PER_CUBE = 4800000;
 function solveCube(colors) {
   const cub0 = faceletsToCubie(colors);
   let globalBest = null, globalLen = 100;
@@ -762,10 +703,7 @@ function solveCube(colors) {
       if (moves.length < globalLen) { globalLen = moves.length; globalBest = moves; }
     }
   }
-  // Stage 1: every orientation gets a shallow pass. Stage 2: the remaining
-  // budget goes mostly to the orientations that already look best, each
-  // resuming at the phase-1 depth where its stage-1 budget ran out.
-  const stage1Each = Math.floor(variantBudget * 0.44 / variants.length);
+  const stage1Each = Math.floor(variantBudget * 0.30 / variants.length);
   for (let v = 0; v < variants.length && globalLen > 14; v++) runVariant(v, stage1Each, 100, v === 0);
   if (globalLen > 14) {
     const order = variants.map((_, v) => v).sort((x, y) => (varBestLen[x] - varBestLen[y]) || (x - y));
@@ -785,8 +723,6 @@ function solveCube(colors) {
   }
   return globalBest;
 }
-
-// ---------- entry point ----------
 const MOVE_NAMES = [];
 for (let f = 0; f < 6; f++) for (let p = 0; p < 3; p++) MOVE_NAMES.push('URFDLB'[f] + ['', '2', "'"][p]);
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
